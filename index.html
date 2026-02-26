@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lunch Splitter Pro - Easy Select</title>
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f4f7f6; padding: 20px; color: #333; }
+        .container { max-width: 500px; margin: auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        h2 { text-align: center; color: #1a73e8; }
+        .section { margin-bottom: 20px; background: #fff; border: 1px solid #eee; padding: 15px; border-radius: 15px; }
+        input { width: calc(100% - 24px); padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; font-size: 16px; }
+        
+        /* สไตล์สำหรับตัวเลือกคนกิน (Chips) */
+        .eaters-container { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+        .eater-chip { 
+            padding: 8px 16px; background: #f1f3f4; border: 2px solid #f1f3f4; 
+            border-radius: 25px; cursor: pointer; transition: 0.2s; font-size: 14px;
+            user-select: none;
+        }
+        .eater-chip.selected { 
+            background: #e8f0fe; border-color: #1a73e8; color: #1a73e8; font-weight: bold;
+        }
+        
+        .btn { cursor: pointer; border: none; border-radius: 10px; padding: 12px; font-weight: bold; transition: 0.2s; }
+        .btn-add-person { background: #34a853; color: white; }
+        .btn-main { background: #1a73e8; color: white; width: 100%; margin-top: 10px; font-size: 16px; }
+        .btn-calc { background: #202124; color: white; width: 100%; font-size: 18px; margin-top: 20px; }
+        .btn-small-del { background: none; color: #ff4d4d; border: none; cursor: pointer; font-size: 12px; }
+        
+        .item-row { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #f9f9f9; font-size: 14px; }
+        .summary-card { background: #fffbe6; padding: 20px; border-radius: 15px; margin-top: 25px; border: 1px solid #ffe58f; }
+        table { width: 100%; margin-top: 15px; border-collapse: collapse; }
+        td, th { padding: 10px; text-align: left; border-bottom: 1px solid #eee; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🍴 แอปหารค่าข้าว</h2>
+
+    <div class="section">
+        <strong>1. เพิ่มรายชื่อเพื่อน:</strong>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <input type="text" id="personName" placeholder="ชื่อเพื่อน">
+            <button onclick="addPerson()" class="btn btn-add-person">เพิ่ม</button>
+        </div>
+        <div id="peopleList" style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 5px;"></div>
+    </div>
+
+    <div class="section">
+        <strong>2. รายการอาหาร & คนกิน:</strong>
+        <input type="text" id="itemName" placeholder="ชื่ออาหาร">
+        <input type="number" id="itemPrice" placeholder="ราคา">
+        
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+            <span style="font-size: 14px; color: #666;">ใครกินจานนี้บ้าง? (กดเลือกได้เลย):</span>
+            <button onclick="selectAllEaters()" style="font-size: 12px; color: #1a73e8; background: none; border: none; cursor: pointer;">เลือกทุกคน</button>
+        </div>
+        
+        <div id="eatersSelection" class="eaters-container">
+            <div style="color: #999; font-size: 13px;">(กรุณาเพิ่มชื่อเพื่อนก่อน)</div>
+        </div>
+        
+        <button class="btn btn-main" onclick="addItem()">เพิ่มรายการเข้าบิล</button>
+    </div>
+
+    <div id="itemsDisplay" class="section" style="display:none;">
+        <strong>รายการที่เพิ่มแล้ว:</strong>
+        <div id="itemListContents"></div>
+    </div>
+
+    <div class="section">
+        <div style="display: flex; gap: 15px;">
+            <div style="flex:1;"><label style="font-size: 12px;">Service Charge %</label><input type="number" id="serviceCharge" value="0"></div>
+            <div style="flex:1;"><label style="font-size: 12px;">VAT %</label><input type="number" id="vat" value="0"></div>
+        </div>
+    </div>
+
+    <button onclick="calculate()" class="btn btn-calc">สรุปยอดที่ต้องจ่าย</button>
+
+    <div id="resultArea" class="summary-card" style="display: none;">
+        <h3 style="margin: 0 0 15px 0;">💰 สรุปรายคน</h3>
+        <table id="resultTable">
+            <tbody id="resultBody"></tbody>
+        </table>
+        <div style="text-align: right; margin-top: 15px; font-weight: bold; color: #d93025; font-size: 1.1em;">
+            ยอดรวมทั้งบิล: <span id="grandTotal">0.00</span> บาท
+        </div>
+    </div>
+</div>
+
+<script>
+    let people = [];
+    let items = [];
+
+    function addPerson() {
+        const input = document.getElementById('personName');
+        const name = input.value.trim();
+        if (name && !people.includes(name)) {
+            people.push(name);
+            input.value = '';
+            renderPeople();
+        }
+    }
+
+    function renderPeople() {
+        // วาดชื่อเพื่อนในส่วนบน
+        const list = document.getElementById('peopleList');
+        list.innerHTML = people.map((p, i) => `
+            <span style="background:#eee; padding:5px 10px; border-radius:15px; font-size:13px;">
+                ${p} <button onclick="removePerson(${i})" class="btn-small-del">x</button>
+            </span>
+        `).join('');
+
+        // วาดตัวเลือกคนกิน (Chips)
+        const selection = document.getElementById('eatersSelection');
+        selection.innerHTML = people.map(p => `
+            <div class="eater-chip" onclick="toggleEater(this)">${p}</div>
+        `).join('');
+    }
+
+    function toggleEater(el) {
+        el.classList.toggle('selected');
+    }
+
+    function selectAllEaters() {
+        document.querySelectorAll('.eater-chip').forEach(chip => chip.classList.add('selected'));
+    }
+
+    function removePerson(index) {
+        const name = people[index];
+        people.splice(index, 1);
+        items.forEach(item => {
+            item.eaters = item.eaters.filter(e => e !== name);
+        });
+        items = items.filter(item => item.eaters.length > 0);
+        renderPeople();
+        renderItems();
+    }
+
+    function addItem() {
+        const nameInput = document.getElementById('itemName');
+        const priceInput = document.getElementById('itemPrice');
+        const selectedChips = document.querySelectorAll('.eater-chip.selected');
+        
+        const name = nameInput.value || 'อาหาร';
+        const price = parseFloat(priceInput.value);
+        const eaters = Array.from(selectedChips).map(c => c.innerText);
+
+        if (price > 0 && eaters.length > 0) {
+            items.push({ name, price, eaters });
+            nameInput.value = '';
+            priceInput.value = '';
+            document.querySelectorAll('.eater-chip').forEach(c => c.classList.remove('selected'));
+            renderItems();
+        } else {
+            alert('กรุณาใส่ราคาและเลือกคนกินอย่างน้อย 1 คนครับ');
+        }
+    }
+
+    function renderItems() {
+        const div = document.getElementById('itemsDisplay');
+        const content = document.getElementById('itemListContents');
+        if (items.length > 0) {
+            div.style.display = 'block';
+            content.innerHTML = items.map((item, i) => `
+                <div class="item-row">
+                    <span><strong>${item.name}</strong> (${item.price}.-) <br> <small style="color:#888">หารโดย: ${item.eaters.join(', ')}</small></span>
+                    <button onclick="removeItem(${i})" class="btn-small-del">ลบ</button>
+                </div>
+            `).join('');
+        } else {
+            div.style.display = 'none';
+        }
+    }
+
+    function removeItem(index) {
+        items.splice(index, 1);
+        renderItems();
+    }
+
+    function calculate() {
+        if (items.length === 0) return alert('กรุณาเพิ่มรายการอาหารก่อนครับ');
+        
+        const sc = 1 + (parseFloat(document.getElementById('serviceCharge').value) / 100);
+        const vat = 1 + (parseFloat(document.getElementById('vat').value) / 100);
+        let totals = {};
+        let grandTotal = 0;
+
+        people.forEach(p => totals[p] = 0);
+
+        items.forEach(item => {
+            const perHead = item.price / item.eaters.length;
+            item.eaters.forEach(p => totals[p] += perHead);
+            grandTotal += item.price;
+        });
+
+        const body = document.getElementById('resultBody');
+        body.innerHTML = '';
+        people.forEach(p => {
+            const final = totals[p] * sc * vat;
+            if (final > 0) {
+                body.innerHTML += `<tr><td>${p}</td><td><strong>${final.toLocaleString(undefined, {minimumFractionDigits:2})}</strong></td></tr>`;
+            }
+        });
+
+        document.getElementById('grandTotal').innerText = (grandTotal * sc * vat).toLocaleString(undefined, {minimumFractionDigits:2});
+        document.getElementById('resultArea').style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
